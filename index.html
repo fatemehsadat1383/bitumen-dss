@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سامانه تصمیم‌یار تأمین قیر</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f2ef;--card:#fff;--ink:#1d2327;--mut:#5d676d;--line:#d5d9d6;--acc:#1f4e5f;--hot:#c98a00}
+@media(prefers-color-scheme:dark){:root{--bg:#171b1d;--card:#20262a;--ink:#e8ebea;--mut:#9aa5ab;--line:#344046;--acc:#6fb3c8;--hot:#e5a823}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.8 Vazirmatn,Tahoma,sans-serif}
+main{max-width:880px;margin:auto;padding:20px 14px 60px}
+h1{font-size:22px;margin:8px 0 2px}h2{font-size:16px;margin:0 0 10px}p.s{color:var(--mut);margin:0 0 18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--mut)}input,select{width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+button{padding:8px 16px;border:0;border-radius:6px;background:var(--acc);color:var(--bg);font:inherit;font-weight:600;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.big{border-inline-start:6px solid var(--hot);padding-inline-start:14px}.big b{display:block;font-size:44px;line-height:1.2;font-weight:800}
+.k b{display:block;font-size:20px}.k span{font-size:13px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--mut);font-weight:600}
+canvas{width:100%;height:240px}.note{font-size:13px;color:var(--mut)}#msg{color:var(--hot);font-weight:600}
+</style>
+</head>
+<body><main>
+<h1>سامانه تصمیم‌یار تأمین قیر</h1>
+<p class="s">پیش‌بینی نیاز قیر و پیشنهاد مقدار سفارش. مطالعه موردی: شرکت پیشرو پالایش</p>
+
+<section>
+<h2>۱. داده فروش</h2>
+<p class="note">فایل CSV با سه ستون: تاریخ شمسی (مثل 1404/05/12)، نام محصول، وزن به کیلوگرم. داده‌ها فقط در مرورگر شما پردازش می‌شوند و جایی ارسال نمی‌شوند.</p>
+<input type="file" id="f" accept=".csv,.txt"> <p id="msg"></p>
+<div class="g" id="coef"></div>
+</section>
+
+<section>
+<h2>۲. شرایط تأمین</h2>
+<div class="g">
+<label>زمان تحویل (روز)<input id="L" type="number" value="2" min="1"></label>
+<label>دوره بررسی موجودی (روز)<input id="R" type="number" value="7" min="1"></label>
+<label>سطح اطمینان<select id="SL"><option value=".9">۹۰٪</option><option value=".95" selected>۹۵٪</option><option value=".99">۹۹٪</option></select></label>
+<label>موجودی فعلی قیر (تن)<input id="inv" type="number" value="0" min="0"></label>
+<label>قیر در راه (تن)<input id="oo" type="number" value="0" min="0"></label>
+</div>
+<h2 style="margin-top:14px">روش فعلی شرکت (سفارش وقتی موجودی کم شود)</h2>
+<div class="g">
+<label>نقطه سفارش (تن)<input id="s" type="number" value="60" min="0"></label>
+<label>مقدار هر سفارش (تن)<input id="Q" type="number" value="100" min="1"></label>
+</div>
+<p><button id="go">محاسبه</button></p>
+</section>
+
+<div id="out" hidden>
+<section class="big"><span>سفارش پیشنهادی برای امروز</span><b id="ord">-</b><span class="note" id="ordn"></span></section>
+<section><div class="g">
+<div class="k"><b id="k1"></b><span>میانگین مصرف روزانه (تن)</span></div>
+<div class="k"><b id="k2"></b><span>سطح هدف موجودی S (تن)</span></div>
+<div class="k"><b id="k3"></b><span>موجودی ایمنی (تن)</span></div>
+</div></section>
+<section><h2>پیش‌بینی نیاز ماهانه قیر</h2><canvas id="cv"></canvas><table id="ft"></table>
+<p class="note">روش: میانگین سه روش (هموارسازی نمایی، میانگین ۳ ماه اخیر، میانگین همان ماه در سال‌های قبل).</p></section>
+<section><h2>مقایسه دو روش در ۳۶۵ روز آخر (شبیه‌سازی)</h2><table id="cmp"></table>
+<p class="note">فروش تأمین‌نشده از موجودی، کمبود حساب می‌شود. سطح هدف هر دوره از ۳۶۵ روز قبل‌تر دوباره برآورد می‌شود.</p></section>
+</div>
+</main>
+<script>
+const COEF={MC250:.75,MC800:.81,EM63:.63,EM50:.5},$=id=>document.getElementById(id);
+const fn=(x,d=0)=>Number(x).toLocaleString('fa-IR',{maximumFractionDigits:d});
+const en=s=>s.replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+const leap=y=>[1,5,9,13,17,22,26,30].includes(y%33);
+function dix(y,m,d){let n=0;for(let v=1380;v<y;v++)n+=leap(v)?366:365;for(let k=1;k<m;k++)n+=k<=6?31:k<=11?30:leap(y)?30:29;return n+d-1}
+let orders=[];
+$('f').onchange=e=>{const r=new FileReader();r.onload=()=>{parse(r.result)};r.readAsText(e.target.files[0])};
+function parse(t){orders=[];const rows=en(t).replace(/^\uFEFF/,'').split(/\r?\n/);
+for(const l of rows){const c=l.split(/[,;\t]/);if(c.length<3)continue;const dt=c[0].trim().replace(/-/g,'/');
+if(!/^\d{4}\/\d{1,2}\/\d{1,2}$/.test(dt))continue;const [y,m,d]=dt.split('/').map(Number),kg=parseFloat(c[2]);
+if(isFinite(kg))orders.push({y,m,d,p:c[1].trim(),kg,di:dix(y,m,d)})}
+if(orders.length<30){$('msg').textContent='داده کافی خوانده نشد. ستون‌ها باید تاریخ، محصول و وزن (کیلوگرم) باشند.';$('coef').innerHTML='';return}
+$('msg').textContent=fn(orders.length)+' سفارش خوانده شد.';
+const ps=[...new Set(orders.map(o=>o.p))];
+$('coef').innerHTML=ps.map(p=>`<label>ضریب قیر ${p}<input data-p="${p}" type="number" step=".01" value="${COEF[p]||1}"></label>`).join('')}
+function q(a,p){const s=[...a].sort((x,y)=>x-y),i=(s.length-1)*p,lo=Math.floor(i);return s[lo]+(s[Math.min(lo+1,s.length-1)]-s[lo])*(i-lo)}
+function run(){
+const coef={};document.querySelectorAll('[data-p]').forEach(i=>coef[i.dataset.p]=+i.value);
+const d0=Math.min(...orders.map(o=>o.di)),d1=Math.max(...orders.map(o=>o.di));
+const D=new Array(d1-d0+1).fill(0);orders.forEach(o=>D[o.di-d0]+=o.kg/1000*(coef[o.p]||0));
+const cs=[0];D.forEach(v=>cs.push(cs[cs.length-1]+v));
+// monthly series
+const mi=o=>o.y*12+o.m-1,m0=Math.min(...orders.map(mi));let m1=Math.max(...orders.map(mi));
+const last=orders.reduce((a,b)=>a.di>b.di?a:b);if(last.d<27)m1--;
+const Y=[];for(let m=m0;m<=m1;m++)Y.push(0);orders.forEach(o=>{const k=mi(o)-m0;if(k>=0&&k<Y.length)Y[k]+=o.kg/1000*(coef[o.p]||0)});
+// forecast
+let best=1e99,al=.3;for(let a=.05;a<=.95;a+=.05){let l=Y[0],e=0;for(let i=1;i<Y.length;i++){e+=(Y[i]-l)**2;l=a*Y[i]+(1-a)*l}if(e<best){best=e;al=a}}
+let l=Y[0];for(let i=1;i<Y.length;i++)l=al*Y[i]+(1-al)*l;
+const ma3=Y.slice(-3).reduce((a,b)=>a+b,0)/Math.min(3,Y.length),F=[];
+for(let h=1;h<=6;h++){const idx=m1+h,same=[];for(let j=Y.length-12+h-1;j>=0&&same.length<4;j-=12)if(j<Y.length)same.push(Y[j]);
+const sm=same.length?same.reduce((a,b)=>a+b,0)/same.length:ma3;F.push(Math.max((l+ma3+sm)/3,0))}
+const lab=m=>Math.floor(m/12)+'/'+String(m%12+1).padStart(2,'0');
+// policy
+const L=+$('L').value,R=+$('R').value,sl=+$('SL').value,P=R+L;
+const ps=(end,P,w=365)=>{const a=[];for(let i=Math.max(0,end-w);i+P<=end;i++)a.push(cs[i+P]-cs[i]);return a};
+const now=ps(D.length,P,730),S=q(now,sl),mean=now.reduce((a,b)=>a+b,0)/now.length;
+const ord=Math.max(S-(+$('inv').value)-(+$('oo').value),0);
+$('out').hidden=false;$('ord').textContent=fn(ord,1)+' تن';
+$('ordn').textContent=ord>0?`سطح هدف ${fn(S,1)} تن، موجودی و قیر در راه ${fn(+$('inv').value+ +$('oo').value,1)} تن`:'موجودی کافی است و سفارشی لازم نیست.';
+$('k1').textContent=fn(D.slice(-365).reduce((a,b)=>a+b,0)/Math.min(365,D.length),1);$('k2').textContent=fn(S,1);$('k3').textContent=fn(S-mean,1);
+$('ft').innerHTML='<tr><th>ماه</th><th>نیاز قیر (تن)</th></tr>'+F.map((v,i)=>`<tr><td>${lab(m1+i+1)}</td><td>${fn(v,1)}</td></tr>`).join('');
+chart(Y.slice(-24),F,lab(m1-Math.min(23,Y.length-1)),m1);
+// simulation
+const n=D.length,T=Math.min(365,n-120),t0=n-T;
+function sim(pol){let I=pol.start,pipe=[],un=0,so=0,inv=0,no=0;
+for(let t=t0;t<n;t++){I+=pipe.filter(p=>p[0]==t).reduce((a,p)=>a+p[1],0);pipe=pipe.filter(p=>p[0]>t);
+const d=D[t];if(d>I){un+=d-I;so++;I=0}else I-=d;inv+=I;const ip=I+pipe.reduce((a,p)=>a+p[1],0);
+const o=pol.f(t,ip);if(o>0){pipe.push([t+L,o]);no++}}
+const tot=cs[n]-cs[t0];return{fr:1-un/tot,so,inv:inv/T,no}}
+const s0=q(ps(t0,P),sl);
+const A=sim({start:s0,f:(t,ip)=>(t-t0)%R==R-1?Math.max(q(ps(t+1,P),sl)-ip,0):0});
+const sP=+$('s').value,QQ=+$('Q').value;
+const B=sim({start:sP+QQ,f:(t,ip)=>ip<=sP?QQ:0});
+const rw=(a,b,c)=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
+$('cmp').innerHTML='<tr><th></th><th>روش پیشنهادی</th><th>روش فعلی</th></tr>'+
+rw('درصد تأمین فروش',fn(A.fr*100,1)+'٪',fn(B.fr*100,1)+'٪')+rw('روزهای کمبود',fn(A.so),fn(B.so))+
+rw('میانگین موجودی (تن)',fn(A.inv,1),fn(B.inv,1))+rw('تعداد سفارش در سال',fn(A.no),fn(B.no));
+}
+function chart(Y,F,l0,m1){const c=$('cv'),r=devicePixelRatio||1,w=c.clientWidth,h=240;c.width=w*r;c.height=h*r;const x=c.getContext('2d');x.scale(r,r);
+const st=getComputedStyle(document.body),ink=st.color,mx=Math.max(...Y,...F)*1.1||1,N=Y.length+F.length,px=i=>30+i*(w-40)/(N-1),py=v=>h-24-v/mx*(h-40);
+x.font='11px Tahoma';x.fillStyle=ink;x.strokeStyle='#8888';x.textAlign='right';
+for(let i=0;i<=4;i++){const v=mx*i/4;x.fillText(fn(v),26,py(v)+4);x.beginPath();x.moveTo(30,py(v));x.lineTo(w-10,py(v));x.stroke()}
+x.strokeStyle=ink;x.lineWidth=2;x.beginPath();Y.forEach((v,i)=>i?x.lineTo(px(i),py(v)):x.moveTo(px(i),py(v)));x.stroke();
+x.strokeStyle='#c98a00';x.setLineDash([5,4]);x.beginPath();x.moveTo(px(Y.length-1),py(Y[Y.length-1]));F.forEach((v,i)=>x.lineTo(px(Y.length+i),py(v)));x.stroke();x.setLineDash([]);
+x.textAlign='center';x.fillText('داده واقعی (خط ممتد) و پیش‌بینی (خط چین)',w/2,h-4)}
+$('go').onclick=()=>{if(orders.length<30){$('msg').textContent='ابتدا فایل داده را انتخاب کنید.';return}run()};
+</script>
+</body></html>
